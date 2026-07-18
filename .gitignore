@@ -1,0 +1,38 @@
+# Python caches and build output
+__pycache__/
+*.py[cod]
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
+
+# Local environments and tool settings
+.venv/
+.claude/
+.idea/
+.vscode/
+
+# Secrets and local runtime data
+.env
+config.json
+config.local.json
+config.json.bak*
+cpa_server_config.yaml
+accounts_*.txt
+emails_*.txt
+mail_credentials.txt
+cpa_auth_failed.txt
+cpa_auths/
+cookies/
+screenshots/
+*.log
+*.bak
+
+# OS metadata
+.DS_Store
+Thumbs.db
