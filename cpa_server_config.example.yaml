@@ -1,0 +1,25 @@
+# CLIProxyAPI 服务器配置模板
+# 复制为 cpa_server_config.yaml 后替换两个凭据占位符。
+
+# 绑定所有网卡（远程访问需要）。只想本机访问时改成 "127.0.0.1"。
+host: ""
+port: 8317
+
+# ===== 图形化管理面板 =====
+remote-management:
+  allow-remote: true                 # 远程服务器必须开启
+  secret-key: "REPLACE_WITH_A_STRONG_SECRET"
+  disable-control-panel: false       # false = 启用内置 Web 控制台
+
+# ===== 凭证目录 =====
+# 目录中包含访问凭据，不得提交。
+auth-dir: "~/.cli-proxy-api"
+
+# ===== 客户端调用密钥（调用 /v1 时使用的 Bearer key）=====
+api-keys:
+  - "REPLACE_WITH_YOUR_API_KEY"
+
+debug: false
+
+# 服务器直连 x.ai / grok.com 受限时取消注释并填写代理。
+# proxy-url: "http://127.0.0.1:10808"

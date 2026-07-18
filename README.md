@@ -73,6 +73,10 @@ cp config.example.json config.json
 2. **每个字段含义见 `config.example.json` 内注释键**，勿删示例里的 `//_readme` 段。
    运行时读取的是 `config.json`（可同样使用 `//` 注释键）。
 
+如需部署 CLIProxyAPI（CPA），复制 `cpa_server_config.example.yaml` 为
+`cpa_server_config.yaml`，并替换其中的 `secret-key` 与 `api-keys` 占位符。
+真实的 `cpa_server_config.yaml` 已被 `.gitignore` 排除，禁止提交。
+
 ### 代理优先级（重要）
 
 | 字段 | 作用 |
@@ -270,6 +274,7 @@ grok_reg/
     backfill_cpa_xai_from_accounts.py
     export_cpa_xai_from_grok_auth.py
   config.example.json      # 带 // 注释的字段模板
+  cpa_server_config.example.yaml  # CLIProxyAPI 服务端配置模板
   config.json              # 本地实配（勿提交密钥）
   accounts_cli.txt         # 主账本 email----password----sso
   cpa_auths/               # 【本地归档】xai-<email>.json
