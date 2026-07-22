@@ -1413,6 +1413,15 @@ def get_oai_code(
 
 
 def extract_verification_code(text, subject=""):
+    # 最优先：紧跟 code/验证码 关键词的 XXX-NNN，避免 body 装饰 token（如 per-100）误匹配
+    _m = re.search(r"(?:code|验证码)[:\s]*([A-Z0-9]{3}-[A-Z0-9]{3})\b", f"{subject}\n{text}", re.IGNORECASE)
+    if _m:
+        return _m.group(1).upper()
+    # 次优先：干净的 subject 里任意 XXX-NNN（不再强制以验证码开头）
+    if subject:
+        _m2 = re.search(r"\b([A-Z0-9]{3}-[A-Z0-9]{3})\b", subject, re.IGNORECASE)
+        if _m2:
+            return _m2.group(1).upper()
     if subject:
         match = re.search(r"^([A-Z0-9]{3}-[A-Z0-9]{3})\s+xAI", subject, re.IGNORECASE)
         if match:
@@ -2319,8 +2328,15 @@ def build_profile():
     return given_name, family_name, password
 
 
-def fill_profile_and_submit(timeout=120, log_callback=None, cancel_callback=None):
+def fill_profile_and_submit(timeout=None, log_callback=None, cancel_callback=None):
     page = _get_page()
+    # timeout 未显式传入时，从 config 读取 profile_timeout（默认 120）。
+    # 显式传参仍优先，兼容 GUI/CLI 两个调用点。
+    if timeout is None:
+        try:
+            timeout = int(config.get("profile_timeout", 120))
+        except Exception:
+            timeout = 120
     check_timeout(time.time())
     dump_state(page, "profile-form")
     take_screenshot(page, "profile-form")
@@ -2333,6 +2349,8 @@ def fill_profile_and_submit(timeout=120, log_callback=None, cancel_callback=None
     form_filled_once = False
     wait_cf_since = None
     last_cf_retry_at = 0.0
+    last_filled = None
+    last_submit_state = None
 
     while time.time() < deadline:
         raise_if_cancelled(cancel_callback)
@@ -2412,6 +2430,7 @@ return 'filled-no-submit';
                 family_name,
                 password,
             )
+            last_filled = filled
 
             if isinstance(filled, str) and filled.startswith("wait-cloudflare"):
                 form_filled_once = True
@@ -2493,6 +2512,7 @@ submitBtn.click();
 return 'submitted';
             """
         )
+        last_submit_state = submit_state
 
         if isinstance(submit_state, str) and submit_state.startswith("wait-cloudflare"):
             if log_callback:
@@ -2539,6 +2559,50 @@ return String(cfInput.value || '').trim().length;
             log_callback("[Debug] 未找到提交按钮，继续等待页面稳定...")
 
         human_sleep(0.5, cancel_callback)
+
+    # 超时兜底：强制 dump 现场（即使 fast 模式 skip_debug_io 关掉了常规 dump/截图），
+    # 用于区分 Turnstile未过 / 表单选择器失配 / 提交按钮文案变更 三类根因。
+    try:
+        diag = page.run_js(
+            r"""
+function vis(n){ if(!n) return false; const s=window.getComputedStyle(n);
+  if(s.display==='none'||s.visibility==='hidden'||s.opacity==='0') return false;
+  const r=n.getBoundingClientRect(); return r.width>0 && r.height>0; }
+const cf = document.querySelector('input[name="cf-turnstile-response"]');
+const cfLen = cf ? String(cf.value||'').trim().length : -1;
+const btns = Array.from(document.querySelectorAll('button')).filter(vis)
+  .map(b => (b.innerText||b.textContent||'').replace(/\s+/g,' ').trim()).filter(Boolean).slice(0,20);
+const inputs = Array.from(document.querySelectorAll('input')).filter(vis)
+  .map(i => (i.type||'text')+'/'+(i.name||i.getAttribute('data-testid')||i.getAttribute('autocomplete')||'')).slice(0,15);
+return {url: location.href, cfLen: cfLen, btns: btns, inputs: inputs};
+            """
+        )
+    except Exception as diag_exc:
+        diag = {"error": str(diag_exc)}
+    diag = diag or {}
+    if log_callback:
+        log_callback(
+            f"[诊断] 资料页超时: form_filled_once={form_filled_once} "
+            f"last_filled={last_filled!r} last_submit_state={last_submit_state!r}"
+        )
+        log_callback(f"[诊断] url={diag.get('url')}")
+        log_callback(
+            f"[诊断] cf_token_len={diag.get('cfLen')} (<80=Turnstile未过; -1=页面无CF输入框)"
+        )
+        log_callback(f"[诊断] 可见按钮={diag.get('btns')}")
+        log_callback(f"[诊断] 可见输入={diag.get('inputs')}")
+    # 强制存一张截图（绕过 skip_debug_io），失败不影响主流程
+    try:
+        os.makedirs(_SCREENSHOT_DIR, exist_ok=True)
+        shot = os.path.join(
+            _SCREENSHOT_DIR,
+            f"{datetime.datetime.now().strftime('%H%M%S')}_profile-timeout.png",
+        )
+        page.get_screenshot(path=shot)
+        if log_callback:
+            log_callback(f"[诊断] 截图已存: {shot}")
+    except Exception:
+        pass
 
     raise Exception("最终注册页资料填写失败")
 
